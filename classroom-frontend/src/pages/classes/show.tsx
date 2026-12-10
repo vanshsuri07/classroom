@@ -3,7 +3,7 @@ import { useShow } from "@refinedev/core";
 import { useTable } from "@refinedev/react-table";
 import { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { DataTable } from "@/components/refine-ui/data-table/data-table";
 import { ShowButton } from "@/components/refine-ui/buttons/show";
@@ -77,7 +77,7 @@ const ClassesShow = () => {
         ),
       },
     ],
-    []
+    [],
   );
 
   const studentsTable = useTable<ClassUser>({
@@ -108,8 +108,8 @@ const ClassesShow = () => {
           {query.isLoading
             ? "Loading class details..."
             : query.isError
-            ? "Failed to load class details."
-            : "Class details not found."}
+              ? "Failed to load class details."
+              : "Class details not found."}
         </p>
       </ShowView>
     );
@@ -124,7 +124,7 @@ const ClassesShow = () => {
     .join("");
 
   const placeholderUrl = `https://placehold.co/600x400?text=${encodeURIComponent(
-    teacherInitials || "NA"
+    teacherInitials || "NA",
   )}`;
 
   return (
@@ -138,7 +138,7 @@ const ClassesShow = () => {
             <AdvancedImage
               cldImg={bannerPhoto(
                 classDetails.bannerCldPubId ?? "",
-                classDetails.name
+                classDetails.name,
               )}
               alt="Class Banner"
             />
@@ -231,9 +231,15 @@ const ClassesShow = () => {
           </ol>
         </div>
 
-        <Button size="lg" className="w-full">
-          Join Class
-        </Button>
+        {classDetails.status === "active" ? (
+          <Button asChild size="lg" className="w-full">
+            <Link to="/enrollments/join">Join Class</Link>
+          </Button>
+        ) : (
+          <Button size="lg" className="w-full" disabled>
+            Not open for enrollment
+          </Button>
+        )}
       </Card>
 
       <Card className="hover:shadow-md transition-shadow">

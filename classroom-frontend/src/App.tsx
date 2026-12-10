@@ -104,7 +104,7 @@ function App() {
                 },
                 {
                   name: "enrollments",
-                  list: "/enrollments/create",
+                  list: "/enrollments/join",
                   create: "/enrollments/create",
                   meta: {
                     label: "Enrollments",

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp } from "lucide-react";
+// import { CircleHelp } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
@@ -67,7 +67,7 @@ export const SignInForm = () => {
         "justify-center",
         "px-6",
         "py-8",
-        "min-h-svh"
+        "min-h-svh",
       )}
     >
       {/* <div className={cn("flex", "items-center", "justify-center")}>
@@ -79,15 +79,15 @@ export const SignInForm = () => {
           </div>
         )}
       </div> */}
-     
-       <Card className={cn("sm:w-[456px]", "p-12", "mt-6")}>
+
+      <Card className={cn("sm:w-[456px]", "p-12", "mt-6")}>
         <CardHeader className={cn("px-0")}>
           <CardTitle
             className={cn(
               "text-blue-600",
               "dark:text-blue-400",
               "text-3xl",
-              "font-semibold"
+              "font-semibold",
             )}
           >
             Sign in
@@ -98,7 +98,7 @@ export const SignInForm = () => {
             Welcome back
           </CardDescription>
         </CardHeader>
- <Separator />
+        <Separator />
 
         <CardContent className={cn("px-0")}>
           <Form {...form}>
@@ -126,8 +126,15 @@ export const SignInForm = () => {
                 control={form.control}
                 name="password"
                 render={({ field }) => (
-                  <FormItem  className={cn("relative", "flex", "flex-col", "gap-2", "mt-6")}
-            >
+                  <FormItem
+                    className={cn(
+                      "relative",
+                      "flex",
+                      "flex-col",
+                      "gap-2",
+                      "mt-6",
+                    )}
+                  >
                     <FormLabel htmlFor="password">Password</FormLabel>
                     <FormControl>
                       <InputPassword id="password" {...field} />
@@ -137,15 +144,14 @@ export const SignInForm = () => {
                 )}
               />
 
-              
-            <div
-              className={cn(
-                "flex items-center justify-between",
-                "flex-wrap",
-                "gap-2",
-                "mt-4"
-              )}
-            >
+              <div
+                className={cn(
+                  "flex items-center justify-between",
+                  "flex-wrap",
+                  "gap-2",
+                  "mt-4",
+                )}
+              >
                 <FormField
                   control={form.control}
                   name="rememberMe"
@@ -157,7 +163,7 @@ export const SignInForm = () => {
                           checked={field.value}
                           onCheckedChange={(checked) =>
                             field.onChange(
-                              checked === "indeterminate" ? false : checked
+                              checked === "indeterminate" ? false : checked,
                             )
                           }
                         />
@@ -166,7 +172,7 @@ export const SignInForm = () => {
                     </FormItem>
                   )}
                 />
-                <Link to="/forgot-password" className={cn(
+                {/* <Link to="/forgot-password" className={cn(
                   "text-sm",
                   "flex",
                   "items-center",
@@ -178,7 +184,7 @@ export const SignInForm = () => {
               >
                   <span>Forgot password</span>
                   <CircleHelp className={cn("w-4", "h-4")}/>
-                </Link>
+                </Link> */}
               </div>
 
               <Button
@@ -258,7 +264,7 @@ export const SignInForm = () => {
                 "text-green-600",
                 "dark:text-green-400",
                 "font-semibold",
-                "underline"
+                "underline",
               )}
             >
               Sign up
