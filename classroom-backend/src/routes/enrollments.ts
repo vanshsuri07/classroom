@@ -2,6 +2,7 @@ import express from "express";
 import { and, eq, getTableColumns } from "drizzle-orm";
 
 import { db } from "../db/index.js";
+import { requireRole } from "../middleware/auth.js";
 import { classes, departments, enrollments, subjects, user } from "../db/schema/index.js";
 
 const router = express.Router();
@@ -34,7 +35,7 @@ const getEnrollmentDetails = async (enrollmentId: number) => {
 };
 
 // Create enrollment
-router.post("/", async (req, res) => {
+router.post("/", requireRole("teacher", "admin"), async (req, res) => {
   try {
     const { classId, studentId } = req.body;
 
@@ -94,6 +95,11 @@ router.post("/", async (req, res) => {
 router.post("/join", async (req, res) => {
   try {
     const { inviteCode, studentId } = req.body;
+
+    // A student may only enroll themselves; admins may enroll anyone.
+    if (req.user?.role !== "admin" && studentId !== req.user?.id) {
+      return res.status(403).json({ error: "You can only join classes as yourself" });
+    }
 
     if (!inviteCode || !studentId) {
       return res

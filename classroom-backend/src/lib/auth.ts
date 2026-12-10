@@ -20,7 +20,9 @@ export const auth = betterAuth({
         type: "string",
         required: true,
         defaultValue: "student",
-        input: true, // Allow role to be set during registration
+        // SECURITY: never accept the role from the client. New accounts are always
+        // "student"; admins change roles through PATCH /api/users/:id/role.
+        input: false,
       },
       imageCldPubId: {
         type: "string",

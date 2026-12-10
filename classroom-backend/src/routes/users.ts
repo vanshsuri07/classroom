@@ -2,12 +2,13 @@ import express from "express";
 import { and, desc, eq, ilike, or, sql, getTableColumns } from "drizzle-orm";
 
 import { db } from "../db/index.js";
+import { requireRole } from "../middleware/auth.js";
 import { classes, departments, enrollments, subjects, user } from "../db/schema/index.js";
 
 const router = express.Router();
 
 // Create a user
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const { id, name, email, role, emailVerified } = req.body;
 
@@ -52,6 +53,38 @@ router.post("/", async (req, res) => {
     }
     
     res.status(500).json({ error: "Failed to create user" });
+  }
+});
+
+// Change a user's role (admin only). This is the only way to create teachers/admins.
+router.patch("/:id/role", requireRole("admin"), async (req, res) => {
+  try {
+    const targetId = String(req.params.id);
+    const { role } = req.body ?? {};
+
+    if (role !== "student" && role !== "teacher" && role !== "admin") {
+      return res
+        .status(400)
+        .json({ error: "Invalid role. Must be student, teacher, or admin" });
+    }
+
+    // Prevents the last admin from locking everyone out by demoting themselves.
+    if (targetId === req.user?.id) {
+      return res.status(400).json({ error: "You cannot change your own role" });
+    }
+
+    const [updated] = await db
+      .update(user)
+      .set({ role })
+      .where(eq(user.id, targetId))
+      .returning({ id: user.id, name: user.name, email: user.email, role: user.role });
+
+    if (!updated) return res.status(404).json({ error: "User not found" });
+
+    res.status(200).json({ data: updated });
+  } catch (error) {
+    console.error("PATCH /users/:id/role error:", error);
+    res.status(500).json({ error: "Failed to update role" });
   }
 });
 

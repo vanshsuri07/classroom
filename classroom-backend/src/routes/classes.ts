@@ -2,6 +2,7 @@ import express from "express";
 import { and, desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
+import { requireRole } from "../middleware/auth.js";
 import { classes, departments, enrollments, subjects, user } from "../db/schema/index.js";
 
 const router = express.Router();
@@ -79,7 +80,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", requireRole("teacher", "admin"), async (req, res) => {
   try {
     const {
       name,
@@ -91,6 +92,13 @@ router.post("/", async (req, res) => {
       bannerUrl,
       bannerCldPubId,
     } = req.body;
+
+    // Teachers may only create classes for themselves; admins may assign any teacher.
+    if (req.user?.role === "teacher" && teacherId !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: "Teachers can only create classes for themselves" });
+    }
 
     const [createdClass] = await db
       .insert(classes)
