@@ -5,8 +5,16 @@ on:
     branches:
       - main
 
+concurrency:
+  group: classroom-production
+  cancel-in-progress: true
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
     runs-on: ubuntu-latest
 
     steps:
@@ -23,38 +31,41 @@ jobs:
 
       # 3️⃣ Build & push BACKEND image
       - name: Build & push backend image
-        run: |
-          docker build \
-            -t ${{ secrets.DOCKER_USERNAME }}/classroom-backend:${{ github.sha }} \
-            ./classroom-backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./classroom-backend
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/classroom-backend:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
 
-          docker push ${{ secrets.DOCKER_USERNAME }}/classroom-backend:${{ github.sha }}
-
-      # 4️⃣ Build & push FRONTEND image
+        # 5️⃣ Build & push FRONTEND image (cached)
       - name: Build & push frontend image
-        run: |
-          docker build \
-            --build-arg VITE_BACKEND_BASE_URL=http://20.189.121.173:30082/api/ \
-            --build-arg VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }} \
-            --build-arg VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }} \
-            --build-arg VITE_CLOUDINARY_UPLOAD_URL=${{ secrets.VITE_CLOUDINARY_UPLOAD_URL }} \
-            -t ${{ secrets.DOCKER_USERNAME }}/classroom-frontend:${{ github.sha }} \
-            ./classroom-frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./classroom-frontend
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/classroom-frontend:${{ github.sha }}
+          build-args: |
+            VITE_BACKEND_BASE_URL=http://20.189.121.173:30082/api/
+            VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
+            VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+            VITE_CLOUDINARY_UPLOAD_URL=${{ secrets.VITE_CLOUDINARY_UPLOAD_URL }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
 
-          docker push ${{ secrets.DOCKER_USERNAME }}/classroom-frontend:${{ github.sha }}
-
-      # 5️⃣ Set kubeconfig
+      # 6️⃣ Set kubeconfig
       - name: Configure kubectl
         run: |
           mkdir -p ~/.kube
           echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
 
-      # 6️⃣ Apply K8s manifests (service/config changes)
+      # 7️⃣ Apply K8s manifests (service/config changes)
       - name: Apply Kubernetes manifests
         run: |
           kubectl apply -f k8s/
 
-      # 7️⃣ Deploy to Kubernetes (rolling update)
+      # 8️⃣ Deploy to Kubernetes (rolling update)
       - name: Deploy to Kubernetes
         run: |
           kubectl set image deployment/backend \
@@ -63,8 +74,8 @@ jobs:
           kubectl set image deployment/frontend \
             frontend=${{ secrets.DOCKER_USERNAME }}/classroom-frontend:${{ github.sha }}
 
-      # 7️⃣ Verify rollout
+      # 9️⃣ Verify rollout
       - name: Verify rollout
         run: |
-          kubectl rollout status deployment/backend
-          kubectl rollout status deployment/frontend
+          kubectl rollout status deployment/backend -- timeout=180s
+          kubectl rollout status deployment/frontend -- timeout=180s
