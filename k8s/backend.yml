@@ -24,9 +24,15 @@ spec:
             - name: FRONTEND_URL
               value: "http://20.189.121.173:30080"
             - name: BETTER_AUTH_SECRET
-              value: "CykmDdBmkoPlbUsq0UcLPwKzu4u4mV2S"
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: BETTER_AUTH_SECRET
             - name: ARCJET_KEY
-              value: "ajkey_01kfkhwzvqfvvtk7j9cby6kvp8"
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: ARCJET_KEY
             - name: ARCJET_ENV
               value: "production"
           ports:
