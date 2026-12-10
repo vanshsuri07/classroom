@@ -42,6 +42,7 @@ import FacultyShow from "./pages/faculty/show";
 import EnrollmentsCreate from "./pages/enrollments/create";
 import EnrollmentsJoin from "./pages/enrollments/join";
 import EnrollmentConfirm from "./pages/enrollments/confirm";
+import AdminUsers from "./pages/admin/users";
 
 function App() {
   return (
@@ -161,6 +162,8 @@ function App() {
                     <Route index element={<FacultyList />} />
                     <Route path="show/:id" element={<FacultyShow />} />
                   </Route>
+
+                  <Route path="admin/users" element={<AdminUsers />} />
 
                   <Route path="enrollments">
                     <Route path="create" element={<EnrollmentsCreate />} />

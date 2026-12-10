@@ -6,7 +6,6 @@ interface SignUpParams {
   password: string;
   name: string;
   image?: string;
-  role?: string;
   imageCldPubId?: string;
 }
 
@@ -53,7 +52,7 @@ export const authProvider: AuthProvider = {
     }
   },
 
-  register: async ({ email, password, name, image, role, imageCldPubId }: { email: string; password: string; name: string; image?: string; role?: string; imageCldPubId?: string,  }) => {
+  register: async ({ email, password, name, image, imageCldPubId }: { email: string; password: string; name: string; image?: string; imageCldPubId?: string }) => {
     try {
       // Better-auth expects specific field names
       const { data, error } = await authClient.signUp.email({
@@ -61,7 +60,6 @@ export const authProvider: AuthProvider = {
         password,
         name,
         image: image || undefined,
-        role: role || "student",
         imageCldPubId: imageCldPubId || undefined,
       } as SignUpParams);
 
@@ -166,6 +164,8 @@ export const authProvider: AuthProvider = {
           name: session.data.user.name,
           email: session.data.user.email,
           avatar: session.data.user.image,
+          // Display/UI gating only. The API enforces roles on the server.
+          role: (session.data.user as { role?: string }).role ?? "student",
         };
       }
 

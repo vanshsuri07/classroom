@@ -86,6 +86,11 @@ const options: CreateDataProviderOptions = {
   },
 };
 
-const { dataProvider } = createDataProvider(BACKEND_BASE_URL, options);
+const { dataProvider } = createDataProvider(
+  BACKEND_BASE_URL,
+  options,
+  // Send the Better Auth session cookie so the API can identify the user.
+  { credentials: "include" }
+);
 
 export { dataProvider };

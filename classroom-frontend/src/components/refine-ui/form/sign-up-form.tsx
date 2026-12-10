@@ -21,18 +21,14 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { cn } from "@/lib/utils";
 
-import { ROLE_OPTIONS } from "@/constants";
 import UploadWidget from "@/components/upload-widget";
-import { UserRole } from "@/types";
 import { toast } from "sonner";
 
 const registerSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(8, "Password must be at least 8 characters"),
   name: z.string().min(3, "Full name must be at least 3 characters"),
-  role: z.nativeEnum(UserRole),
   image: z.string().optional(),
   imageCldPubId: z.string().optional(),
 });
@@ -49,7 +45,6 @@ export const SignUpForm = () => {
       email: "",
       password: "",
       name: "",
-      role: UserRole.STUDENT,
       image: "",
       imageCldPubId: "",
     },
@@ -65,9 +60,8 @@ export const SignUpForm = () => {
           email: values.email,
           password: values.password,
           name: values.name,
-          role: values.role,
           image: values.image || undefined,
-          imageCldPubId: values.imageCldPubId || undefined
+          imageCldPubId: values.imageCldPubId || undefined,
         },
         {
           onSuccess: (data) => {
@@ -83,7 +77,7 @@ export const SignUpForm = () => {
             });
             form.reset();
           },
-        }
+        },
       );
     } catch (error) {
       console.error("Registration error:", error);
@@ -110,42 +104,6 @@ export const SignUpForm = () => {
         <CardContent className="content">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="form">
-              {/* User Type Selection */}
-              <FormField
-                control={form.control}
-                name="role"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Role *</FormLabel>
-                    <FormControl>
-                      <div className="roles">
-                        {ROLE_OPTIONS.map((role) => {
-                          return (
-                            <button
-                              key={role.value}
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                field.onChange(role.value);
-                              }}
-                              className={cn(
-                                "role-button",
-                                field.value === role.value && "is-active"
-                              )}
-                            >
-                              <role.icon />
-                              <span>{role.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
               {/* Profile Photo Upload */}
               <FormField
                 control={form.control}

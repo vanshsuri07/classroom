@@ -2,7 +2,9 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ColumnDef } from "@tanstack/react-table";
 import { useTable } from "@refinedev/react-table";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { useGetIdentity } from "@refinedev/core";
+import { Button } from "@/components/ui/button";
 
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -15,8 +17,9 @@ import type { User } from "@/types";
 
 const FacultyList = () => {
   const [searchParams] = useSearchParams();
+  const { data: me } = useGetIdentity<User>();
   const [searchQuery, setSearchQuery] = useState(
-    searchParams.get("search") ?? ""
+    searchParams.get("search") ?? "",
   );
 
   const facultyColumns = useMemo<ColumnDef<User>[]>(
@@ -72,7 +75,7 @@ const FacultyList = () => {
         ),
       },
     ],
-    []
+    [],
   );
 
   const searchFilters = searchQuery
@@ -133,6 +136,11 @@ const FacultyList = () => {
               onChange={(event) => setSearchQuery(event.target.value)}
             />
           </div>
+          {me?.role === "admin" && (
+            <Button asChild variant="outline">
+              <Link to="/admin/users">Manage roles</Link>
+            </Button>
+          )}
         </div>
       </div>
 

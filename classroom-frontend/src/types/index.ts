@@ -118,5 +118,4 @@ export type SignUpPayload = {
     password: string;
     image?: string;
     imageCldPubId?: string;
-    role: UserRole;
 };
