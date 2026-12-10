@@ -158,7 +158,45 @@ ARCJET_ENV=development
 
 ## ▶️ Run Locally
 
-### 1) Frontend
+### Prerequisites
+
+- Node.js 18 or later and pnpm 10.26.1.
+- PostgreSQL 16 or Docker to run it locally.
+
+### 1) Start PostgreSQL
+
+For a quick local database with Docker:
+
+```bash
+docker run --name classroom-postgres -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=classroom -p 5432:5432 -d postgres:16
+```
+
+If you already created the container, start it with `docker start classroom-postgres`. You can also use an existing PostgreSQL instance; create an empty database named `classroom` and adjust the connection URL below.
+
+### 2) Configure and start the backend
+
+Copy `classroom-backend/.env.example` to `classroom-backend/.env`, then set at least:
+
+```env
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/classroom
+FRONTEND_URL=http://localhost:3000
+BETTER_AUTH_SECRET=<a unique secret for local development>
+```
+
+From the backend directory, install dependencies, create the database schema, and start the API:
+
+```bash
+cd classroom-backend
+pnpm install
+pnpm exec drizzle-kit push
+pnpm dev
+```
+
+`drizzle-kit push` applies the current Drizzle schema to the database. Run it again after pulling schema changes. The backend also has `pnpm db:migrate` for applying checked-in Drizzle migrations.
+
+### 3) Start the frontend
+
+In another terminal, set `VITE_BACKEND_BASE_URL=http://localhost:8000/api/` in `classroom-frontend/.env`. Set the Cloudinary variables there too if you want profile image uploads; they are not needed to start the app.
 
 ```bash
 cd classroom-frontend
@@ -166,13 +204,25 @@ pnpm install
 pnpm dev
 ```
 
-### 2) Backend
+Open `http://localhost:3000`. The frontend uses this port to match the backend's local CORS and authentication origin settings. The backend listens on `http://localhost:8000`.
+
+### 4) Create local data
+
+There is currently no seed script. After the backend is running, create an account through the app's sign-up page; new accounts have the `student` role by default. To use admin-only screens in a local development database, promote your account after signing up by running this SQL against the same database:
+
+Connect to the Docker database with:
 
 ```bash
-cd classroom-backend
-pnpm install
-pnpm dev
+docker exec -it classroom-postgres psql -U postgres -d classroom
 ```
+
+Then run:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'your-email@example.com';
+```
+
+For an existing PostgreSQL instance, run the SQL using its `psql` client or another database client. Sign out and back in after changing the role. You can then create departments, subjects, and classes through the app.
 
 ---
 
@@ -181,6 +231,8 @@ pnpm dev
 ```bash
 docker compose up --build
 ```
+
+The included Compose file starts the frontend and backend but does not provision PostgreSQL. Configure `classroom-backend/.env` with a `DATABASE_URL` that the backend container can reach; `localhost` inside the container refers to that container, not your host machine.
 
 ---
 
