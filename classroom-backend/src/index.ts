@@ -18,6 +18,7 @@ import enrollmentsRouter from "./routes/enrollments.js";
 
 // import securityMiddleware from "./middleware/security.js";
 import { auth } from "./lib/auth.js";
+import { requireAuth } from "./middleware/auth.js";
 
 const app = express();
 const PORT = 8000;
@@ -25,16 +26,15 @@ const PORT = 8000;
 // Trust proxy for nginx ingress
 app.set('trust proxy', 1);
 
-app.use(
-  cors({
-    origin: [
-      "http://localhost:3000",
-      "http://20.189.121.173:30080"
-    ],
-    methods: ["GET", "POST", "PUT", "DELETE"],
-    credentials: true,
-  })
-);
+const allowedOrigins = process.env.FRONTEND_URLS
+  ?.split(",")
+  .map((origin) => origin.trim()) ?? [];
+
+app.use(cors({
+  origin: allowedOrigins,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+  credentials: true,
+}));
 
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
@@ -42,12 +42,12 @@ app.use(express.json());
 
 // app.use(securityMiddleware);
 
-app.use("/api/subjects", subjectsRouter);
-app.use("/api/users", usersRouter);
-app.use("/api/classes", classesRouter);
-app.use("/api/departments", departmentsRouter);
-app.use("/api/stats", statsRouter);
-app.use("/api/enrollments", enrollmentsRouter);
+app.use("/api/subjects", requireAuth, subjectsRouter);
+app.use("/api/users", requireAuth, usersRouter);
+app.use("/api/classes", requireAuth, classesRouter);
+app.use("/api/departments", requireAuth, departmentsRouter);
+app.use("/api/stats", requireAuth, statsRouter);
+app.use("/api/enrollments", requireAuth, enrollmentsRouter);
 
 app.get("/", (req, res) => {
   res.send("Backend server is running!");
