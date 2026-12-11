@@ -24,18 +24,21 @@ import {
 import SubjectsList from "./pages/subjects/list";
 import { Layout } from "./components/refine-ui/layout/layout";
 import SubjectsCreate from "./pages/subjects/create";
+import SubjectsEdit from "./pages/subjects/edit";
 import SubjectsShow from "./pages/subjects/show";
 import Dashboard from "./pages/dashboard";
 
 import { dataProvider } from "./providers/data";
 import ClassesList from "./pages/classes/list";
 import ClassesCreate from "./pages/classes/create";
+import ClassesEdit from "./pages/classes/edit";
 import ClassesShow from "./pages/classes/show";
 import { authProvider } from "./providers/auth";
 import { Login } from "./pages/login/login";
 import { Register } from "./pages/signup/signup";
 import DepartmentsList from "./pages/departments/list";
 import DepartmentsCreate from "./pages/departments/create";
+import DepartmentsEdit from "./pages/departments/edit";
 import DepartmentShow from "./pages/departments/show";
 import FacultyList from "./pages/faculty/list";
 import FacultyShow from "./pages/faculty/show";
@@ -77,6 +80,7 @@ function App() {
                   name: "subjects",
                   list: "/subjects",
                   create: "/subjects/create",
+                  edit: "/subjects/edit/:id",
                   show: "/subjects/show/:id",
                   meta: {
                     label: "Subjects",
@@ -88,6 +92,7 @@ function App() {
                   list: "/departments",
                   show: "/departments/show/:id",
                   create: "/departments/create",
+                  edit: "/departments/edit/:id",
                   meta: {
                     label: "Departments",
                     icon: <Building2 />,
@@ -115,6 +120,7 @@ function App() {
                   name: "classes",
                   list: "/classes",
                   create: "/classes/create",
+                  edit: "/classes/edit/:id",
                   show: "/classes/show/:id",
                   meta: {
                     label: "Classes",
@@ -149,12 +155,14 @@ function App() {
                   <Route path="subjects">
                     <Route index element={<SubjectsList />} />
                     <Route path="create" element={<SubjectsCreate />} />
+                    <Route path="edit/:id" element={<SubjectsEdit />} />
                     <Route path="show/:id" element={<SubjectsShow />} />
                   </Route>
 
                   <Route path="departments">
                     <Route index element={<DepartmentsList />} />
                     <Route path="create" element={<DepartmentsCreate />} />
+                    <Route path="edit/:id" element={<DepartmentsEdit />} />
                     <Route path="show/:id" element={<DepartmentShow />} />
                   </Route>
 
@@ -174,6 +182,7 @@ function App() {
                   <Route path="classes">
                     <Route index element={<ClassesList />} />
                     <Route path="create" element={<ClassesCreate />} />
+                    <Route path="edit/:id" element={<ClassesEdit />} />
                     <Route path="show/:id" element={<ClassesShow />} />
                   </Route>
                 </Route>

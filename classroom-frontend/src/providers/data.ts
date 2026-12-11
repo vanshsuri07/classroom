@@ -84,6 +84,24 @@ const options: CreateDataProviderOptions = {
       return json.data ?? {};
     },
   },
+
+  update: {
+    getEndpoint: ({ resource, id }) => `${resource}/${id}`,
+    getRequestMethod: () => "patch",
+    buildBodyParams: async ({ variables }) => variables,
+    mapResponse: async (response) => {
+      const json: GetOneResponse = await response.json();
+      return json.data ?? {};
+    },
+  },
+
+  deleteOne: {
+    getEndpoint: ({ resource, id }) => `${resource}/${id}`,
+    mapResponse: async (response) => {
+      const json: GetOneResponse = await response.json();
+      return json.data ?? {};
+    },
+  },
 };
 
 const { dataProvider } = createDataProvider(

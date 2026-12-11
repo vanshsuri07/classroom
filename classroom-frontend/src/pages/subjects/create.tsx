@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "@refinedev/react-hook-form";
-import { useBack, useList, type BaseRecord, type HttpError } from "@refinedev/core";
+import { useBack, useGetIdentity, useList, type BaseRecord, type HttpError } from "@refinedev/core";
 import * as z from "zod";
 
 import { CreateView } from "@/components/refine-ui/views/create-view";
@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Department } from "@/types";
+import type { Department, User } from "@/types";
 
 const subjectCreateSchema = z.object({
   departmentId: z.coerce
@@ -45,6 +45,8 @@ type SubjectFormValues = z.infer<typeof subjectCreateSchema>;
 
 const SubjectsCreate = () => {
   const back = useBack();
+  const { data: identity, isLoading: identityLoading } = useGetIdentity<User>();
+  const isAdmin = identity?.role === "admin";
 
   const form = useForm<BaseRecord, HttpError, SubjectFormValues>({
     resolver: zodResolver(subjectCreateSchema),
@@ -72,6 +74,9 @@ const SubjectsCreate = () => {
     pagination: {
       pageSize: 100,
     },
+    queryOptions: {
+      enabled: isAdmin,
+    },
   });
 
   const departments = departmentsQuery.data?.data ?? [];
@@ -84,6 +89,30 @@ const SubjectsCreate = () => {
       console.error("Error creating subject:", error);
     }
   };
+
+  if (identityLoading) {
+    return (
+      <CreateView className="class-view">
+        <Breadcrumb />
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      </CreateView>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <CreateView className="class-view">
+        <Breadcrumb />
+        <h1 className="page-title">Create a Subject</h1>
+        <p className="text-muted-foreground mt-2">
+          Only admins can create subjects.
+        </p>
+        <Button className="mt-4 w-fit" onClick={() => back()}>
+          Go Back
+        </Button>
+      </CreateView>
+    );
+  }
 
   return (
     <CreateView className="class-view">

@@ -1,4 +1,4 @@
-import { useShow } from "@refinedev/core";
+import { useGetIdentity, useShow } from "@refinedev/core";
 import { useTable } from "@refinedev/react-table";
 import { ColumnDef } from "@tanstack/react-table";
 import { BookOpen, Layers, Users } from "lucide-react";
@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/refine-ui/data-table/data-table";
+import { DeleteButton } from "@/components/refine-ui/buttons/delete";
 import { ShowButton } from "@/components/refine-ui/buttons/show";
 import {
   ShowView,
@@ -62,6 +63,8 @@ type DepartmentUser = {
 const DepartmentShow = () => {
   const { id } = useParams();
   const departmentId = id ?? "";
+  const { data: identity } = useGetIdentity<{ id: string; role?: string }>();
+  const isAdmin = identity?.role === "admin";
 
   const { query } = useShow<DepartmentDetails>({
     resource: "departments",
@@ -350,7 +353,19 @@ const DepartmentShow = () => {
 
   return (
     <ShowView className="class-view space-y-6">
-      <ShowViewHeader resource="departments" title={details.department.name} />
+      <ShowViewHeader
+        resource="departments"
+        title={details.department.name}
+        actionsSlot={
+          isAdmin ? (
+            <DeleteButton
+              resource="departments"
+              recordItemId={departmentId}
+              variant="destructive"
+            />
+          ) : null
+        }
+      />
 
       <Card className="hover:shadow-md transition-shadow">
         <CardHeader>

@@ -1,7 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "@refinedev/react-hook-form";
-import { useBack, type BaseRecord, type HttpError } from "@refinedev/core";
+import { useBack, useGetIdentity, type BaseRecord, type HttpError } from "@refinedev/core";
 import * as z from "zod";
+import type { User } from "@/types";
 
 import { CreateView } from "@/components/refine-ui/views/create-view";
 import { Breadcrumb } from "@/components/refine-ui/layout/breadcrumb";
@@ -31,6 +32,8 @@ type DepartmentFormValues = z.infer<typeof departmentSchema>;
 
 const DepartmentsCreate = () => {
   const back = useBack();
+  const { data: identity, isLoading: identityLoading } = useGetIdentity<User>();
+  const isAdmin = identity?.role === "admin";
 
   const form = useForm<BaseRecord, HttpError, DepartmentFormValues>({
     resolver: zodResolver(departmentSchema),
@@ -59,6 +62,30 @@ const DepartmentsCreate = () => {
       console.error("Error creating department:", error);
     }
   };
+
+  if (identityLoading) {
+    return (
+      <CreateView className="class-view">
+        <Breadcrumb />
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      </CreateView>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <CreateView className="class-view">
+        <Breadcrumb />
+        <h1 className="page-title">Create a Department</h1>
+        <p className="text-muted-foreground mt-2">
+          Only admins can create departments.
+        </p>
+        <Button className="mt-4 w-fit" onClick={() => back()}>
+          Go Back
+        </Button>
+      </CreateView>
+    );
+  }
 
   return (
     <CreateView className="class-view">

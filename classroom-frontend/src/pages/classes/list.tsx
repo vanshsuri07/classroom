@@ -10,13 +10,16 @@ import {useTable} from "@refinedev/react-table";
 import {ClassDetails, Subject, User} from "@/types";
 import {ColumnDef} from "@tanstack/react-table";
 import {Badge} from "@/components/ui/badge.tsx";
-import {useList} from "@refinedev/core";
+import {useGetIdentity, useList} from "@refinedev/core";
 import {ShowButton} from "@/components/refine-ui/buttons/show.tsx";
+import {EditButton} from "@/components/refine-ui/buttons/edit.tsx";
+import {DeleteButton} from "@/components/refine-ui/buttons/delete.tsx";
 
 const ClassesList = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedSubject, setSelectedSubject] = useState('all');
     const [selectedTeacher, setSelectedTeacher] = useState('all');
+    const { data: identity } = useGetIdentity<{ id: string; role?: string }>();
 
     const { query: subjectsQuery } = useList<Subject>({
         resource: 'subjects',
@@ -102,11 +105,26 @@ const ClassesList = () => {
         },
         {
             id: 'details',
-            size: 140,
-            header: () => <p className="column-title">Details</p>,
-            cell: ({ row }) => <ShowButton resource="classes" recordItemId={row.original.id} variant="outline" size="sm">View</ShowButton>
+            size: 220,
+            header: () => <p className="column-title">Actions</p>,
+            cell: ({ row }) => {
+                const canManage =
+                    identity?.role === 'admin' ||
+                    (identity?.role === 'teacher' && row.original.teacher?.id === identity?.id);
+                return (
+                    <div className="flex items-center gap-2">
+                        <ShowButton resource="classes" recordItemId={row.original.id} variant="outline" size="sm">View</ShowButton>
+                        {canManage && (
+                            <>
+                                <EditButton resource="classes" recordItemId={row.original.id} variant="outline" size="sm" />
+                                <DeleteButton resource="classes" recordItemId={row.original.id} size="sm" />
+                            </>
+                        )}
+                    </div>
+                );
+            }
         }
-    ], []);
+    ], [identity?.id, identity?.role]);
 
     const classTable = useTable<ClassDetails>({
         columns: classColumns,
@@ -185,7 +203,9 @@ const ClassesList = () => {
                             </SelectContent>
                         </Select>
 
-                        <CreateButton resource="classes" />
+                        {(identity?.role === "teacher" || identity?.role === "admin") && (
+                            <CreateButton resource="classes" />
+                        )}
                     </div>
                 </div>
             </div>

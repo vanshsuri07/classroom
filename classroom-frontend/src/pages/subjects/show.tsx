@@ -1,4 +1,4 @@
-import { useLink, useShow } from "@refinedev/core";
+import { useGetIdentity, useLink, useShow } from "@refinedev/core";
 import { useTable } from "@refinedev/react-table";
 import { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/refine-ui/data-table/data-table";
+import { DeleteButton } from "@/components/refine-ui/buttons/delete";
 import { ShowButton } from "@/components/refine-ui/buttons/show";
 import {
   ShowView,
@@ -49,6 +50,8 @@ const SubjectsShow = () => {
   const Link = useLink();
   const { id } = useParams();
   const subjectId = id ?? "";
+  const { data: identity } = useGetIdentity<{ id: string; role?: string }>();
+  const isAdmin = identity?.role === "admin";
 
   const { query } = useShow<SubjectDetails>({
     resource: "subjects",
@@ -249,7 +252,19 @@ const SubjectsShow = () => {
 
   return (
     <ShowView className="class-view space-y-6">
-      <ShowViewHeader resource="subjects" title={details.subject.name} />
+      <ShowViewHeader
+        resource="subjects"
+        title={details.subject.name}
+        actionsSlot={
+          isAdmin ? (
+            <DeleteButton
+              resource="subjects"
+              recordItemId={subjectId}
+              variant="destructive"
+            />
+          ) : null
+        }
+      />
 
       <Card className="hover:shadow-md transition-shadow">
         <CardHeader className="flex w-full flex-row items-center justify-between">

@@ -1,11 +1,13 @@
 import { AdvancedImage } from "@cloudinary/react";
-import { useShow } from "@refinedev/core";
+import { useGetIdentity, useShow } from "@refinedev/core";
 import { useTable } from "@refinedev/react-table";
 import { ColumnDef } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { toast } from "sonner";
 
 import { DataTable } from "@/components/refine-ui/data-table/data-table";
+import { DeleteButton } from "@/components/refine-ui/buttons/delete";
 import { ShowButton } from "@/components/refine-ui/buttons/show";
 import {
   ShowView,
@@ -16,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { BACKEND_BASE_URL } from "@/constants";
 import { bannerPhoto } from "@/lib/cloudinary";
 import { ClassDetails } from "@/types";
 
@@ -30,12 +33,76 @@ type ClassUser = {
 const ClassesShow = () => {
   const { id } = useParams();
   const classId = id ?? "";
+  const { data: identity } = useGetIdentity<{ id: string; role?: string }>();
+  const [isEnrolled, setIsEnrolled] = useState(false);
+  const [unenrollingId, setUnenrollingId] = useState<string | null>(null);
 
   const { query } = useShow<ClassDetails>({
     resource: "classes",
   });
 
   const classDetails = query.data?.data;
+
+  const canManageClass =
+    identity?.role === "admin" ||
+    (identity?.role === "teacher" &&
+      classDetails?.teacher?.id === identity?.id);
+
+  useEffect(() => {
+    if (!classId || identity?.role !== "student") {
+      setIsEnrolled(false);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`${BACKEND_BASE_URL}/enrollments?classId=${classId}`, {
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : { data: [] }))
+      .then((json: { data?: Array<{ id: number }> }) => {
+        if (!cancelled) setIsEnrolled((json.data?.length ?? 0) > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setIsEnrolled(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [classId, identity?.role]);
+
+  const handleUnenroll = useCallback(
+    async (studentId: string, onDone?: () => void) => {
+      setUnenrollingId(studentId);
+      try {
+        const res = await fetch(
+          `${BACKEND_BASE_URL}/enrollments/class/${classId}/student/${studentId}`,
+          {
+            method: "DELETE",
+            credentials: "include",
+          },
+        );
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to unenroll");
+        }
+        toast.success(
+          studentId === identity?.id
+            ? "You have unenrolled from this class."
+            : "Student unenrolled from class.",
+        );
+        if (studentId === identity?.id) setIsEnrolled(false);
+        onDone?.();
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Failed to unenroll",
+        );
+      } finally {
+        setUnenrollingId(null);
+      }
+    },
+    [classId, identity?.id],
+  );
 
   const studentColumns = useMemo<ColumnDef<ClassUser>[]>(
     () => [
@@ -63,22 +130,42 @@ const ClassesShow = () => {
       },
       {
         id: "details",
-        size: 140,
-        header: () => <p className="column-title">Details</p>,
+        size: 200,
+        header: () => <p className="column-title">Actions</p>,
         cell: ({ row }) => (
-          <ShowButton
-            resource="users"
-            recordItemId={row.original.id}
-            variant="outline"
-            size="sm"
-          >
-            View
-          </ShowButton>
+          <div className="flex items-center gap-2">
+            <ShowButton
+              resource="users"
+              recordItemId={row.original.id}
+              variant="outline"
+              size="sm"
+            >
+              View
+            </ShowButton>
+            {canManageClass && (
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={unenrollingId === row.original.id}
+                onClick={() =>
+                  handleUnenroll(row.original.id, () => {
+                    refetchStudentsRef.current();
+                  })
+                }
+              >
+                {unenrollingId === row.original.id
+                  ? "Removing..."
+                  : "Unenroll"}
+              </Button>
+            )}
+          </div>
         ),
       },
     ],
-    [],
+    [canManageClass, handleUnenroll, unenrollingId],
   );
+
+  const refetchStudentsRef = useRef<() => void>(() => {});
 
   const studentsTable = useTable<ClassUser>({
     columns: studentColumns,
@@ -99,6 +186,10 @@ const ClassesShow = () => {
       },
     },
   });
+
+  refetchStudentsRef.current = () => {
+    studentsTable.refineCore.tableQuery.refetch();
+  };
 
   if (query.isLoading || query.isError || !classDetails) {
     return (
@@ -129,7 +220,19 @@ const ClassesShow = () => {
 
   return (
     <ShowView className="class-view class-show space-y-6">
-      <ShowViewHeader resource="classes" title="Class Details" />
+      <ShowViewHeader
+        resource="classes"
+        title="Class Details"
+        actionsSlot={
+          canManageClass ? (
+            <DeleteButton
+              resource="classes"
+              recordItemId={classId}
+              variant="destructive"
+            />
+          ) : null
+        }
+      />
 
       <div className="banner">
         {classDetails.bannerUrl ? (
@@ -220,6 +323,26 @@ const ClassesShow = () => {
 
         <Separator />
 
+        {/* Schedule Section */}
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">🗓️ Schedule</p>
+          {classDetails.schedules && classDetails.schedules.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {classDetails.schedules.map((slot, index) => (
+                <Badge key={`${slot.day}-${index}`} variant="secondary">
+                  {slot.day}: {slot.startTime} – {slot.endTime}
+                </Badge>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No schedule set for this class.
+            </p>
+          )}
+        </div>
+
+        <Separator />
+
         {/* Join Class Section */}
         <div className="join">
           <h2>🎓 Join Class</h2>
@@ -231,7 +354,23 @@ const ClassesShow = () => {
           </ol>
         </div>
 
-        {classDetails.status === "active" ? (
+        {isEnrolled && identity?.id ? (
+          <Button
+            variant="destructive"
+            size="lg"
+            className="w-full"
+            disabled={unenrollingId === identity.id}
+            onClick={() =>
+              handleUnenroll(identity.id, () => {
+                studentsTable.refineCore.tableQuery.refetch();
+              })
+            }
+          >
+            {unenrollingId === identity.id
+              ? "Unenrolling..."
+              : "Unenroll from Class"}
+          </Button>
+        ) : classDetails.status === "active" ? (
           <Button asChild size="lg" className="w-full">
             <Link to="/enrollments/join">Join Class</Link>
           </Button>

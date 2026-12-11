@@ -30,11 +30,13 @@ type ShowViewHeaderProps = PropsWithChildren<{
   title?: string;
   wrapperClassName?: string;
   headerClassName?: string;
+  actionsSlot?: React.ReactNode;
 }>;
 
 export const ShowViewHeader = ({
   resource: resourceFromProps,
   title: titleFromProps,
+  actionsSlot,
   wrapperClassName,
   headerClassName,
 }: ShowViewHeaderProps) => {
@@ -92,6 +94,7 @@ export const ShowViewHeader = ({
             recordItemId={recordItemId}
             resource={resourceName}
           />
+          {actionsSlot}
         </div>
       </div>
     </div>

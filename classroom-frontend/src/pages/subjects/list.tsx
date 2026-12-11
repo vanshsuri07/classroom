@@ -1,12 +1,15 @@
 import { CreateButton } from '@/components/refine-ui/buttons/create';
+import { DeleteButton } from '@/components/refine-ui/buttons/delete';
+import { EditButton } from '@/components/refine-ui/buttons/edit';
+import { ShowButton } from '@/components/refine-ui/buttons/show';
 import { DataTable } from '@/components/refine-ui/data-table/data-table';
 import { Breadcrumb } from '@/components/refine-ui/layout/breadcrumb';
 import { ListView } from '@/components/refine-ui/views/list-view';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DEPARTMENT_OPTIONS } from '@/constants';
-import { Subject } from '@/types';
+import { Department, Subject } from '@/types';
+import { useGetIdentity, useList } from '@refinedev/core';
 import { useTable } from '@refinedev/react-table';
 import { ColumnDef } from '@tanstack/react-table';
 
@@ -17,6 +20,13 @@ import { useMemo, useState } from 'react'
 const SubjectsList = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
+    const { data: identity } = useGetIdentity<{ id: string; role?: string }>();
+    const isAdmin = identity?.role === 'admin';
+    const { query: departmentsQuery } = useList<Department>({
+        resource: 'departments',
+        pagination: { pageSize: 100 },
+    });
+    const departments = departmentsQuery.data?.data ?? [];
 
     const departmentFilters = selectedDepartment === 'all' ? [] : [
         {field: 'department', operator: 'eq' as const, value: selectedDepartment}
@@ -57,8 +67,26 @@ const SubjectsList = () => {
                 header: () => <p className='column-title'>Description</p>,
                 cell: ({getValue}) => <span className='truncate line-clamp-2'>{getValue<string>()}</span>,
             },
+            {
+                id: 'actions',
+                size: 220,
+                header: () => <p className='column-title'>Actions</p>,
+                cell: ({row}) => (
+                    <div className='flex items-center gap-2'>
+                        <ShowButton resource='subjects' recordItemId={row.original.id} variant='outline' size='sm'>
+                            View
+                        </ShowButton>
+                        {isAdmin && (
+                            <>
+                                <EditButton resource='subjects' recordItemId={row.original.id} variant='outline' size='sm' />
+                                <DeleteButton resource='subjects' recordItemId={row.original.id} size='sm' />
+                            </>
+                        )}
+                    </div>
+                ),
+            },
 
-    ],[]),
+    ],[isAdmin]),
         refineCoreProps: {
             resource: 'subjects',
             pagination: { 
@@ -101,27 +129,28 @@ const SubjectsList = () => {
                 <div className='flex gap-2 w-full sm:w-auto'>
                     <Select value={selectedDepartment} 
                     onValueChange={setSelectedDepartment}
+                    disabled={departmentsQuery.isLoading}
                     >
 
                         <SelectTrigger>
-                            <SelectValue placeholder="Filter by name" />
+                            <SelectValue placeholder="Filter by department" />
                         </SelectTrigger>
 
                         <SelectContent>
                             <SelectItem value="all">
                                 All Departments
                             </SelectItem>
-                            {DEPARTMENT_OPTIONS.map(deparment => (
-                                <SelectItem key={deparment.value} 
-                                 value={deparment.value}
+                            {departments.map(department => (
+                                <SelectItem key={department.id} 
+                                 value={department.name}
                                 >
-                                    {deparment.label}
+                                    {department.name}
                                 </SelectItem>
                             ))}
                         </SelectContent>
 
                     </Select>
-                    <CreateButton />
+                    {isAdmin && <CreateButton />}
                 </div>
             </div>
         </div>

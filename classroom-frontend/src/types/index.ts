@@ -1,5 +1,6 @@
 export type Subject = {
     id: number;
+    departmentId?: number;
     name: string;
     code: string;
     description: string;
@@ -91,6 +92,7 @@ export type Schedule = {
 
 export type Department = {
     id: number;
+    code?: string;
     name: string;
     description: string;
 };
@@ -99,8 +101,10 @@ export type ClassDetails = {
     id: number;
     name: string;
     description: string;
-    status: "active" | "inactive";
+    status: "active" | "inactive" | "archived";
     capacity: number;
+    subjectId?: number;
+    teacherId?: string;
     courseCode: string;
     courseName: string;
     bannerUrl?: string;
