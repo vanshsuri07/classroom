@@ -4,8 +4,16 @@ import { eq, ilike, or, and, desc, sql, getTableColumns } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { requireRole } from "../middleware/auth.js";
 import { classes, departments, enrollments, subjects, user } from "../db/schema/index.js";
+import { z } from "zod";
 
 const router = express.Router();
+
+const createSubjectSchema = z.object({
+  departmentId: z.number().int().positive(),
+  name: z.string().trim().min(1).max(255),
+  code: z.string().trim().min(1).max(50),
+  description: z.string().nullable().optional(),
+});
 
 // Get all subjects with optional search, department filter, and pagination
 router.get("/", async (req, res) => {
@@ -76,7 +84,15 @@ router.get("/", async (req, res) => {
 // Create a new subject
 router.post("/", requireRole("admin"), async (req, res) => {
   try {
-    const { departmentId, name, code, description } = req.body;
+    const parsedBody = createSubjectSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      return res.status(400).json({
+        error: "Invalid request body",
+        details: parsedBody.error.issues.map(({ path, message }) => ({ path, message })),
+      });
+    }
+
+    const { departmentId, name, code, description } = parsedBody.data;
 
     const [createdSubject] = await db
       .insert(subjects)
@@ -277,6 +293,88 @@ router.get("/:id/users", async (req, res) => {
   } catch (error) {
     console.error("GET /subjects/:id/users error:", error);
     res.status(500).json({ error: "Failed to fetch subject users" });
+  }
+});
+
+const updateSubject = async (req: express.Request, res: express.Response) => {
+  try {
+    const subjectId = Number(req.params.id);
+    if (!Number.isInteger(subjectId) || subjectId <= 0) {
+      return res.status(400).json({ error: "Invalid subject id" });
+    }
+
+    const { departmentId, name, code, description } = req.body ?? {};
+    const updates: Partial<{
+      departmentId: number;
+      name: string;
+      code: string;
+      description: string | null;
+    }> = {};
+
+    if (departmentId !== undefined) {
+      const parsedDeptId = Number(departmentId);
+      if (!Number.isInteger(parsedDeptId) || parsedDeptId <= 0) {
+        return res.status(400).json({ error: "Invalid departmentId" });
+      }
+      updates.departmentId = parsedDeptId;
+    }
+    if (typeof name === "string") updates.name = name.trim();
+    if (typeof code === "string") updates.code = code.trim();
+    if (description !== undefined) {
+      updates.description = typeof description === "string" ? description.trim() : null;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: "No valid fields provided for update" });
+    }
+
+    const [updated] = await db
+      .update(subjects)
+      .set(updates)
+      .where(eq(subjects.id, subjectId))
+      .returning();
+
+    if (!updated) {
+      return res.status(404).json({ error: "Subject not found" });
+    }
+
+    res.status(200).json({ data: updated });
+  } catch (error: unknown) {
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23505") {
+      return res.status(409).json({ error: "Subject code already exists" });
+    }
+    if (pgCode === "23503") {
+      return res.status(400).json({ error: "Referenced department does not exist" });
+    }
+    console.error("UPDATE /subjects/:id error:", error);
+    res.status(500).json({ error: "Failed to update subject" });
+  }
+};
+
+router.patch("/:id", requireRole("admin"), updateSubject);
+router.put("/:id", requireRole("admin"), updateSubject);
+
+router.delete("/:id", requireRole("admin"), async (req, res) => {
+  try {
+    const subjectId = Number(req.params.id);
+    if (!Number.isInteger(subjectId) || subjectId <= 0) {
+      return res.status(400).json({ error: "Invalid subject id" });
+    }
+
+    const [deleted] = await db
+      .delete(subjects)
+      .where(eq(subjects.id, subjectId))
+      .returning();
+
+    if (!deleted) {
+      return res.status(404).json({ error: "Subject not found" });
+    }
+
+    res.status(200).json({ data: deleted });
+  } catch (error) {
+    console.error("DELETE /subjects/:id error:", error);
+    res.status(500).json({ error: "Failed to delete subject" });
   }
 });
 

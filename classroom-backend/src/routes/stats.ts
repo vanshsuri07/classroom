@@ -1,5 +1,5 @@
 import express from "express";
-import { desc, eq, getTableColumns, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 
 import { db } from "../db/index.js";
 import { classes, departments, subjects, user } from "../db/schema/index.js";
@@ -17,18 +17,18 @@ router.get("/overview", async (req, res) => {
       departmentsCount,
       classesCount,
     ] = await Promise.all([
-      db.select({ count: sql<number>`count(*)` }).from(user),
+      db.select({ count: sql<number>`count(*)::int` }).from(user),
       db
-        .select({ count: sql<number>`count(*)` })
+        .select({ count: sql<number>`count(*)::int` })
         .from(user)
         .where(eq(user.role, "teacher")),
       db
-        .select({ count: sql<number>`count(*)` })
+        .select({ count: sql<number>`count(*)::int` })
         .from(user)
         .where(eq(user.role, "admin")),
-      db.select({ count: sql<number>`count(*)` }).from(subjects),
-      db.select({ count: sql<number>`count(*)` }).from(departments),
-      db.select({ count: sql<number>`count(*)` }).from(classes),
+      db.select({ count: sql<number>`count(*)::int` }).from(subjects),
+      db.select({ count: sql<number>`count(*)::int` }).from(departments),
+      db.select({ count: sql<number>`count(*)::int` }).from(classes),
     ]);
 
     res.status(200).json({
@@ -50,18 +50,22 @@ router.get("/overview", async (req, res) => {
 // Latest activity summaries
 router.get("/latest", async (req, res) => {
   try {
-    const { limit = 5 } = req.query;
-    const limitPerPage = Math.max(1, +limit);
+    const parsedLimit = Number(req.query.limit ?? 5);
+    const limitPerPage = Number.isFinite(parsedLimit)
+      ? Math.min(50, Math.max(1, Math.trunc(parsedLimit)))
+      : 5;
 
     const [latestClasses, latestTeachers] = await Promise.all([
       db
         .select({
-          ...getTableColumns(classes),
+          id: classes.id,
+          name: classes.name,
+          createdAt: classes.createdAt,
           subject: {
-            ...getTableColumns(subjects),
+            name: subjects.name,
           },
           teacher: {
-            ...getTableColumns(user),
+            name: user.name,
           },
         })
         .from(classes)
@@ -70,7 +74,12 @@ router.get("/latest", async (req, res) => {
         .orderBy(desc(classes.createdAt))
         .limit(limitPerPage),
       db
-        .select()
+        .select({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          createdAt: user.createdAt,
+        })
         .from(user)
         .where(eq(user.role, "teacher"))
         .orderBy(desc(user.createdAt))
@@ -97,7 +106,7 @@ router.get("/charts", async (req, res) => {
         db
           .select({
             role: user.role,
-            total: sql<number>`count(*)`,
+            total: sql<number>`count(*)::int`,
           })
           .from(user)
           .groupBy(user.role),
@@ -105,7 +114,7 @@ router.get("/charts", async (req, res) => {
           .select({
             departmentId: departments.id,
             departmentName: departments.name,
-            totalSubjects: sql<number>`count(${subjects.id})`,
+            totalSubjects: sql<number>`count(${subjects.id})::int`,
           })
           .from(departments)
           .leftJoin(subjects, eq(subjects.departmentId, departments.id))
@@ -114,7 +123,7 @@ router.get("/charts", async (req, res) => {
           .select({
             subjectId: subjects.id,
             subjectName: subjects.name,
-            totalClasses: sql<number>`count(${classes.id})`,
+            totalClasses: sql<number>`count(${classes.id})::int`,
           })
           .from(subjects)
           .leftJoin(classes, eq(classes.subjectId, subjects.id))

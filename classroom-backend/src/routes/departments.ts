@@ -10,8 +10,15 @@ import {
   subjects,
   user,
 } from "../db/schema/index.js";
+import { z } from "zod";
 
 const router = express.Router();
+
+const createDepartmentSchema = z.object({
+  code: z.string().trim().min(1).max(50),
+  name: z.string().trim().min(1).max(255),
+  description: z.string().nullable().optional(),
+});
 
 // Get all departments with optional search and pagination
 router.get("/", async (req, res) => {
@@ -73,7 +80,15 @@ router.get("/", async (req, res) => {
 
 router.post("/", requireRole("admin"), async (req, res) => {
   try {
-    const { code, name, description } = req.body;
+    const parsedBody = createDepartmentSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      return res.status(400).json({
+        error: "Invalid request body",
+        details: parsedBody.error.issues.map(({ path, message }) => ({ path, message })),
+      });
+    }
+
+    const { code, name, description } = parsedBody.data;
 
     const [createdDepartment] = await db
       .insert(departments)
@@ -353,6 +368,79 @@ router.get("/:id/users", async (req, res) => {
   } catch (error) {
     console.error("GET /departments/:id/users error:", error);
     res.status(500).json({ error: "Failed to fetch department users" });
+  }
+});
+
+const updateDepartment = async (req: express.Request, res: express.Response) => {
+  try {
+    const departmentId = Number(req.params.id);
+    if (!Number.isInteger(departmentId) || departmentId <= 0) {
+      return res.status(400).json({ error: "Invalid department id" });
+    }
+
+    const { code, name, description } = req.body ?? {};
+    const updates: Partial<{ code: string; name: string; description: string | null }> = {};
+
+    if (typeof code === "string") updates.code = code.trim();
+    if (typeof name === "string") updates.name = name.trim();
+    if (description !== undefined) {
+      updates.description = typeof description === "string" ? description.trim() : null;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: "No valid fields provided for update" });
+    }
+
+    const [updated] = await db
+      .update(departments)
+      .set(updates)
+      .where(eq(departments.id, departmentId))
+      .returning();
+
+    if (!updated) {
+      return res.status(404).json({ error: "Department not found" });
+    }
+
+    res.status(200).json({ data: updated });
+  } catch (error: unknown) {
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23505") {
+      return res.status(409).json({ error: "Department code already exists" });
+    }
+    console.error("UPDATE /departments/:id error:", error);
+    res.status(500).json({ error: "Failed to update department" });
+  }
+};
+
+router.patch("/:id", requireRole("admin"), updateDepartment);
+router.put("/:id", requireRole("admin"), updateDepartment);
+
+router.delete("/:id", requireRole("admin"), async (req, res) => {
+  try {
+    const departmentId = Number(req.params.id);
+    if (!Number.isInteger(departmentId) || departmentId <= 0) {
+      return res.status(400).json({ error: "Invalid department id" });
+    }
+
+    const [deleted] = await db
+      .delete(departments)
+      .where(eq(departments.id, departmentId))
+      .returning();
+
+    if (!deleted) {
+      return res.status(404).json({ error: "Department not found" });
+    }
+
+    res.status(200).json({ data: deleted });
+  } catch (error: unknown) {
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23503") {
+      return res
+        .status(409)
+        .json({ error: "Cannot delete department while it still has subjects" });
+    }
+    console.error("DELETE /departments/:id error:", error);
+    res.status(500).json({ error: "Failed to delete department" });
   }
 });
 

@@ -4,8 +4,27 @@ import { and, desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { requireRole } from "../middleware/auth.js";
 import { classes, departments, enrollments, subjects, user } from "../db/schema/index.js";
+import { z } from "zod";
 
 const router = express.Router();
+
+const scheduleSchema = z.object({
+  day: z.string().trim().min(1),
+  startTime: z.string().trim().min(1),
+  endTime: z.string().trim().min(1),
+});
+
+const createClassSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  teacherId: z.string().min(1),
+  subjectId: z.number().int().positive(),
+  capacity: z.number().int().positive().optional(),
+  description: z.string().nullable().optional(),
+  status: z.enum(["active", "inactive", "archived"]).optional(),
+  bannerUrl: z.string().nullable().optional(),
+  bannerCldPubId: z.string().nullable().optional(),
+  schedules: z.array(scheduleSchema).optional().default([]),
+});
 
 // Get all classes with optional search, subject, teacher filters, and pagination
 router.get("/", async (req, res) => {
@@ -82,6 +101,14 @@ router.get("/", async (req, res) => {
 
 router.post("/", requireRole("teacher", "admin"), async (req, res) => {
   try {
+    const parsedBody = createClassSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      return res.status(400).json({
+        error: "Invalid request body",
+        details: parsedBody.error.issues.map(({ path, message }) => ({ path, message })),
+      });
+    }
+
     const {
       name,
       teacherId,
@@ -91,7 +118,8 @@ router.post("/", requireRole("teacher", "admin"), async (req, res) => {
       status,
       bannerUrl,
       bannerCldPubId,
-    } = req.body;
+      schedules,
+    } = parsedBody.data;
 
     // Teachers may only create classes for themselves; admins may assign any teacher.
     if (req.user?.role === "teacher" && teacherId !== req.user.id) {
@@ -111,7 +139,7 @@ router.post("/", requireRole("teacher", "admin"), async (req, res) => {
         bannerUrl,
         capacity,
         description,
-        schedules: [],
+        schedules,
         status,
       })
       .returning({ id: classes.id });
@@ -254,6 +282,141 @@ router.get("/:id/users", async (req, res) => {
   } catch (error) {
     console.error("GET /classes/:id/users error:", error);
     res.status(500).json({ error: "Failed to fetch class users" });
+  }
+});
+
+const VALID_CLASS_STATUSES = ["active", "inactive", "archived"] as const;
+
+const updateClass = async (req: express.Request, res: express.Response) => {
+  try {
+    const classId = Number(req.params.id);
+    if (!Number.isInteger(classId) || classId <= 0) {
+      return res.status(400).json({ error: "Invalid class id" });
+    }
+
+    const [existing] = await db
+      .select()
+      .from(classes)
+      .where(eq(classes.id, classId));
+
+    if (!existing) {
+      return res.status(404).json({ error: "Class not found" });
+    }
+
+    if (req.user?.role === "teacher" && existing.teacherId !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: "Teachers can only edit their own classes" });
+    }
+
+    const {
+      name,
+      teacherId,
+      subjectId,
+      capacity,
+      description,
+      status,
+      bannerUrl,
+      bannerCldPubId,
+      schedules,
+    } = req.body ?? {};
+
+    if (
+      req.user?.role === "teacher" &&
+      teacherId !== undefined &&
+      teacherId !== req.user.id
+    ) {
+      return res
+        .status(403)
+        .json({ error: "Teachers cannot reassign a class to another teacher" });
+    }
+
+    const updates: Partial<typeof classes.$inferInsert> = {};
+
+    if (typeof name === "string") updates.name = name.trim();
+    if (typeof teacherId === "string") updates.teacherId = teacherId;
+    if (subjectId !== undefined) {
+      const parsedSubjectId = Number(subjectId);
+      if (!Number.isInteger(parsedSubjectId) || parsedSubjectId <= 0) {
+        return res.status(400).json({ error: "Invalid subjectId" });
+      }
+      updates.subjectId = parsedSubjectId;
+    }
+    if (capacity !== undefined) {
+      const parsedCapacity = Number(capacity);
+      if (!Number.isInteger(parsedCapacity) || parsedCapacity <= 0) {
+        return res.status(400).json({ error: "Capacity must be a positive integer" });
+      }
+      updates.capacity = parsedCapacity;
+    }
+    if (description !== undefined) {
+      updates.description = typeof description === "string" ? description.trim() : null;
+    }
+    if (status !== undefined) {
+      if (!VALID_CLASS_STATUSES.includes(status)) {
+        return res.status(400).json({ error: "Invalid class status" });
+      }
+      updates.status = status;
+    }
+    if (bannerUrl !== undefined) updates.bannerUrl = bannerUrl || null;
+    if (bannerCldPubId !== undefined) updates.bannerCldPubId = bannerCldPubId || null;
+    if (Array.isArray(schedules)) updates.schedules = schedules;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: "No valid fields provided for update" });
+    }
+
+    const [updated] = await db
+      .update(classes)
+      .set(updates)
+      .where(eq(classes.id, classId))
+      .returning();
+
+    res.status(200).json({ data: updated });
+  } catch (error: unknown) {
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23503") {
+      return res.status(400).json({ error: "Invalid subjectId or teacherId" });
+    }
+    console.error("UPDATE /classes/:id error:", error);
+    res.status(500).json({ error: "Failed to update class" });
+  }
+};
+
+router.patch("/:id", requireRole("teacher", "admin"), updateClass);
+router.put("/:id", requireRole("teacher", "admin"), updateClass);
+
+router.delete("/:id", requireRole("teacher", "admin"), async (req, res) => {
+  try {
+    const classId = Number(req.params.id);
+    if (!Number.isInteger(classId) || classId <= 0) {
+      return res.status(400).json({ error: "Invalid class id" });
+    }
+
+    const [existing] = await db
+      .select({ id: classes.id, teacherId: classes.teacherId })
+      .from(classes)
+      .where(eq(classes.id, classId));
+
+    if (!existing) {
+      return res.status(404).json({ error: "Class not found" });
+    }
+
+    if (req.user?.role === "teacher" && existing.teacherId !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: "Teachers can only delete their own classes" });
+    }
+
+    const [deleted] = await db
+      .delete(classes)
+      .where(eq(classes.id, classId))
+      .returning();
+
+    res.status(200).json({ data: deleted });
+  } catch (error) {
+    console.error("DELETE /classes/:id error:", error);
+    res.status(500).json({ error: "Failed to delete class" });
   }
 });
 
