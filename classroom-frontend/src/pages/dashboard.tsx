@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { useLink, useList } from "@refinedev/core";
+import { useEffect, useMemo, useState } from "react";
+import { BACKEND_BASE_URL } from "@/constants";
 import {
   Bar,
   BarChart,
@@ -19,11 +19,11 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import type { Department, Subject, User } from "@/types";
+import type { User } from "@/types";
 
 type ClassListItem = {
   id: number;
@@ -37,152 +37,157 @@ type ClassListItem = {
   };
 };
 
+type OverviewStats = {
+  users: number;
+  teachers: number;
+  admins: number;
+  subjects: number;
+  departments: number;
+  classes: number;
+};
+
+type LatestStats = {
+  latestClasses: ClassListItem[];
+  latestTeachers: User[];
+};
+
+type ChartStats = {
+  usersByRole: { role: string; total: number }[];
+  subjectsByDepartment: {
+    departmentId: number;
+    departmentName: string;
+    totalSubjects: number;
+  }[];
+  classesBySubject: {
+    subjectId: number;
+    subjectName: string;
+    totalClasses: number;
+  }[];
+};
 const roleColors = ["#f97316", "#0ea5e9", "#22c55e", "#a855f7"];
 
 const Dashboard = () => {
-  const Link = useLink();
-  const { query: usersQuery } = useList<User>({
-    resource: "users",
-    pagination: { mode: "off" },
-  });
+  const [overview, setOverview] = useState<OverviewStats | null>(null);
+  const [latest, setLatest] = useState<LatestStats | null>(null);
+  const [charts, setCharts] = useState<ChartStats | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const { query: subjectsQuery } = useList<Subject>({
-    resource: "subjects",
-    pagination: { mode: "off" },
-  });
+  useEffect(() => {
+    const controller = new AbortController();
 
-  const { query: departmentsQuery } = useList<Department>({
-    resource: "departments",
-    pagination: { mode: "off" },
-  });
+    const loadStats = async () => {
+      try {
+        setIsLoading(true);
+        const opts: RequestInit = {
+          credentials: "include",
+          signal: controller.signal,
+        };
 
-  const { query: classesQuery } = useList<ClassListItem>({
-    resource: "classes",
-    pagination: { mode: "off" },
-  });
+        const [overviewRes, latestRes, chartsRes] = await Promise.all([
+          fetch(`${BACKEND_BASE_URL}stats/overview`, opts),
+          fetch(`${BACKEND_BASE_URL}stats/latest?limit=5`, opts),
+          fetch(`${BACKEND_BASE_URL}stats/charts`, opts),
+        ]);
 
-  const users = usersQuery.data?.data ?? [];
-  const subjects = subjectsQuery.data?.data ?? [];
-  const departments = departmentsQuery.data?.data ?? [];
-  const classes = classesQuery.data?.data ?? [];
+        if (!overviewRes.ok || !latestRes.ok || !chartsRes.ok) {
+          throw new Error("Failed to load dashboard stats");
+        }
 
-  const usersByRole = useMemo(() => {
-    const counts = users.reduce<Record<string, number>>((acc, user) => {
-      const role = user.role ?? "unknown";
-      acc[role] = (acc[role] || 0) + 1;
-      return acc;
-    }, {});
+        const [overviewJson, latestJson, chartsJson] = await Promise.all([
+          overviewRes.json(),
+          latestRes.json(),
+          chartsRes.json(),
+        ]);
 
-    return Object.entries(counts).map(([role, total]) => ({ role, total }));
-  }, [users]);
+        setOverview(overviewJson.data);
+        setLatest(latestJson.data);
+        setCharts(chartsJson.data);
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setError((err as Error).message);
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    };
 
-  const subjectsByDepartment = useMemo(() => {
-    const counts = subjects.reduce<Record<string, number>>((acc, subject) => {
-      const departmentName =
-        (subject as { department?: { name?: string } }).department?.name ??
-        "Unassigned";
-      acc[departmentName] = (acc[departmentName] || 0) + 1;
-      return acc;
-    }, {});
-
-    return Object.entries(counts).map(([departmentName, totalSubjects]) => ({
-      departmentName,
-      totalSubjects,
-    }));
-  }, [subjects]);
-
-  const classesBySubject = useMemo(() => {
-    const counts = classes.reduce<Record<string, number>>((acc, classItem) => {
-      const subjectName = classItem.subject?.name ?? "Unassigned";
-      acc[subjectName] = (acc[subjectName] || 0) + 1;
-      return acc;
-    }, {});
-
-    return Object.entries(counts).map(([subjectName, totalClasses]) => ({
-      subjectName,
-      totalClasses,
-    }));
-  }, [classes]);
-
-  const newestClasses = useMemo(() => {
-    return [...classes]
-      .sort((a, b) => {
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5);
-  }, [classes]);
-
-  const newestTeachers = useMemo(() => {
-    return users
-      .filter((user) => user.role === "teacher")
-      .sort((a, b) => {
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5);
-  }, [users]);
+    loadStats();
+    return () => controller.abort();
+  }, []);
 
   const topDepartments = useMemo(() => {
-    return [...subjectsByDepartment]
+    return [...(charts?.subjectsByDepartment ?? [])]
       .sort((a, b) => b.totalSubjects - a.totalSubjects)
-      .slice(0, 5)
-      .map((item, index) => ({
-        ...item,
-        departmentId: index,
-      }));
-  }, [subjectsByDepartment]);
+      .slice(0, 5);
+  }, [charts]);
 
   const topSubjects = useMemo(() => {
-    return [...classesBySubject]
+    return [...(charts?.classesBySubject ?? [])]
       .sort((a, b) => b.totalClasses - a.totalClasses)
-      .slice(0, 5)
-      .map((item, index) => ({
-        ...item,
-        subjectId: index,
-      }));
-  }, [classesBySubject]);
+      .slice(0, 5);
+  }, [charts]);
 
   const kpis = [
     {
       label: "Total Users",
-      value: users.length,
+      value: overview?.users ?? 0,
       icon: Users,
       accent: "text-blue-600",
     },
     {
       label: "Teachers",
-      value: users.filter((user) => user.role === "teacher").length,
+      value: overview?.teachers ?? 0,
       icon: GraduationCap,
       accent: "text-emerald-600",
     },
     {
       label: "Admins",
-      value: users.filter((user) => user.role === "admin").length,
+      value: overview?.admins ?? 0,
       icon: ShieldCheck,
       accent: "text-amber-600",
     },
     {
       label: "Subjects",
-      value: subjects.length,
+      value: overview?.subjects ?? 0,
       icon: BookOpen,
       accent: "text-purple-600",
     },
     {
       label: "Departments",
-      value: departments.length,
+      value: overview?.departments ?? 0,
       icon: Building2,
       accent: "text-cyan-600",
     },
     {
       label: "Classes",
-      value: classes.length,
+      value: overview?.classes ?? 0,
       icon: Layers,
       accent: "text-rose-600",
     },
   ];
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="text-muted-foreground">Loading dashboard metrics...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="text-destructive">{error}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -229,12 +234,12 @@ const Dashboard = () => {
                   <Pie
                     dataKey="total"
                     nameKey="role"
-                    data={usersByRole}
+                    data={charts?.usersByRole ?? []}
                     innerRadius={60}
                     outerRadius={100}
                     paddingAngle={3}
                   >
-                    {usersByRole.map((entry, index) => (
+                    {charts?.usersByRole.map((entry, index) => (
                       <Cell
                         key={`${entry.role}-${index}`}
                         fill={roleColors[index % roleColors.length]}
@@ -246,7 +251,7 @@ const Dashboard = () => {
               </ResponsiveContainer>
             </div>
             <div className="flex flex-wrap gap-2">
-              {usersByRole.map((entry, index) => (
+              {charts?.usersByRole.map((entry, index) => (
                 <span
                   key={entry.role}
                   className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs font-medium"
@@ -271,7 +276,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-semibold">
-                {newestClasses.length}
+                {latest?.latestClasses.length ?? 0}
               </div>
               <p className="text-sm text-muted-foreground">
                 Most recent classes added
@@ -284,7 +289,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-semibold">
-                {newestTeachers.length}
+                {latest?.latestTeachers.length ?? 0}
               </div>
               <p className="text-sm text-muted-foreground">
                 Most recent teachers added
@@ -305,7 +310,7 @@ const Dashboard = () => {
             </h3>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={subjectsByDepartment}>
+                <BarChart data={charts?.subjectsByDepartment ?? []}>
                   <XAxis dataKey="departmentName" tick={{ fontSize: 12 }} />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
@@ -325,7 +330,7 @@ const Dashboard = () => {
             </h3>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={classesBySubject}>
+                <BarChart data={charts?.classesBySubject ?? []}>
                   <XAxis dataKey="subjectName" tick={{ fontSize: 12 }} />
                   <YAxis allowDecimals={false} />
                   <Tooltip />
@@ -347,12 +352,12 @@ const Dashboard = () => {
             <CardTitle>Newest Classes</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {newestClasses.length === 0 && (
+            {latest?.latestClasses.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 No recent classes.
               </p>
             )}
-            {newestClasses.map((item, index) => (
+            {latest?.latestClasses.map((item, index) => (
               <Link
                 key={item.id}
                 to={`/classes/show/${item.id}`}
@@ -381,12 +386,12 @@ const Dashboard = () => {
             <CardTitle>Newest Teachers</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {newestTeachers.length === 0 && (
+            {latest?.latestTeachers.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 No recent teachers.
               </p>
             )}
-            {newestTeachers.map((teacher, index) => (
+            {latest?.latestTeachers.map((teacher, index) => (
               <Link
                 key={teacher.id}
                 to={`/faculty/show/${teacher.id}`}

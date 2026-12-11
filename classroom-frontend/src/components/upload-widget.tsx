@@ -9,12 +9,9 @@ const UploadWidget: React.FC<UploadWidgetProps> = ({value= null, onChange, disab
   const onChangeRef = useRef(onChange);
 
   const [preview, setPreview] = useState<UploadWidgetValue | null>(value);
-  const [deleteToken, setDeleteToken] = useState<string | null>(null);
-  const [isRemoving, setIsRemoving] = useState(false);
   
   useEffect(() => {
     setPreview(value);
-    if(!value) setDeleteToken(null);
   },[value]);
 
   useEffect(() => {
@@ -43,8 +40,6 @@ const UploadWidget: React.FC<UploadWidgetProps> = ({value= null, onChange, disab
 
           setPreview(payload);
 
-          setDeleteToken(result.info.delete_token || null);
-
           onChangeRef.current?.(payload);
         }
       })
@@ -66,10 +61,6 @@ const UploadWidget: React.FC<UploadWidgetProps> = ({value= null, onChange, disab
 
   const openWidget = () => {
     if(!disabled ) widgetRef.current?.open();
-  }
-
-  const removeFromClouinary = async () => {
-    if(!preview?.publicId || !deleteToken) return;
   }
   
 

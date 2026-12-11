@@ -1,0 +1,5 @@
+allowBuilds:
+  caporal: false
+  esbuild: true
+  msw: false
+  spawn-sync: false

@@ -35,7 +35,6 @@ jobs:
         run: pnpm exec eslint .
         # Existing code has a few unused-variable errors (components/upload-widget.tsx).
         # Delete the next line once they are fixed so lint becomes a hard gate.
-        continue-on-error: true
 
   backend:
     name: Backend (typecheck)
