@@ -29,7 +29,7 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      # 3️⃣ Build & push BACKEND image
+      # 3️⃣ Build & push BACKEND image (cached)
       - name: Build & push backend image
         uses: docker/build-push-action@v6
         with:
@@ -39,7 +39,7 @@ jobs:
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
-        # 5️⃣ Build & push FRONTEND image (cached)
+      # 4️⃣ Build & push FRONTEND image (cached)
       - name: Build & push frontend image
         uses: docker/build-push-action@v6
         with:
@@ -54,19 +54,26 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 
-      # 6️⃣ Set kubeconfig
+      # The steps below need a live cluster. They run only when the repository
+      # variable DEPLOY_ENABLED is set to "true"
+      # (GitHub -> Settings -> Secrets and variables -> Actions -> Variables).
+
+      # 5️⃣ Set kubeconfig
       - name: Configure kubectl
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         run: |
           mkdir -p ~/.kube
           echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
 
-      # 7️⃣ Apply K8s manifests (service/config changes)
+      # 6️⃣ Apply K8s manifests (explicit files, so secret.example.yml is never applied)
       - name: Apply Kubernetes manifests
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         run: |
-          kubectl apply -f k8s/
+          kubectl apply -f k8s/backend.yml -f k8s/frontend.yml -f k8s/ingress.yml
 
-      # 8️⃣ Deploy to Kubernetes (rolling update)
+      # 7️⃣ Deploy to Kubernetes (rolling update)
       - name: Deploy to Kubernetes
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         run: |
           kubectl set image deployment/backend \
             backend=${{ secrets.DOCKER_USERNAME }}/classroom-backend:${{ github.sha }}
@@ -74,8 +81,9 @@ jobs:
           kubectl set image deployment/frontend \
             frontend=${{ secrets.DOCKER_USERNAME }}/classroom-frontend:${{ github.sha }}
 
-      # 9️⃣ Verify rollout
+      # 8️⃣ Verify rollout
       - name: Verify rollout
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
         run: |
-          kubectl rollout status deployment/backend -- timeout=180s
-          kubectl rollout status deployment/frontend -- timeout=180s
+          kubectl rollout status deployment/backend --timeout=180s
+          kubectl rollout status deployment/frontend --timeout=180s
